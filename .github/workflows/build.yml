@@ -1,0 +1,42 @@
+name: build-windows
+on:
+  push:
+    branches: ["claude/**"]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: hebrew }
+      - name: Rust 1.99.1
+        run: rustup toolchain install 1.99.1 --profile minimal && rustup default 1.99.1
+      - name: Source + patches
+        shell: bash
+        run: |
+          git config --global core.longpaths true
+          git clone -q https://github.com/Oppzippy/OpenSCQ30.git /c/b
+          cd /c/b
+          git fetch -q origin pull/414/head
+          git checkout -q 83144843bbcaf23884e8d134b2b66bb2925d8310
+          for p in hebrew-and-d1203-state liberty-4-pro-old-firmware reset-button-confirm; do git apply "$GITHUB_WORKSPACE/hebrew/source/$p.patch"; done
+      - name: Build
+        working-directory: C:\b
+        run: cargo build --locked --profile release-fast --package openscq30-gui --package openscq30-cli
+      - name: Tests (D1203, A3954)
+        working-directory: C:\b
+        run: |
+          cargo test --locked --profile release-fast --package openscq30-lib --lib d1203
+          cargo test --locked --profile release-fast --package openscq30-lib --lib a3954
+      - name: Package (previous zip with the new exes)
+        shell: bash
+        run: |
+          curl -sL -o prev.zip https://github.com/yaezra05490-debug/soundcore-hebrew/releases/latest/download/Soundcore-Hebrew.zip
+          mkdir out && cd out && unzip -q ../prev.zip
+          for e in openscq30-gui.exe openscq30.exe; do f=$(find . -name "$e" | head -1); echo "$e -> $f"; cp "/c/b/target/release-fast/$e" "$f"; done
+          cd .. && (cd out && 7z a -tzip ../Soundcore-Hebrew.zip . > /dev/null)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Soundcore-Hebrew
+          path: Soundcore-Hebrew.zip

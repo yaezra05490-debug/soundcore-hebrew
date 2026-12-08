@@ -2,7 +2,7 @@
 
 ## התוכנה (openscq30-gui.exe ו-openscq30.exe)
 
-הבסיס הוא OpenSCQ30 גרסה 2.13.0 בתוספת PR #414 (ה-commit `83144843bbcaf23884e8d134b2b66bb2925d8310`). מעליו מחילים את `hebrew-and-d1203-state.patch`, ואחריו את `liberty-4-pro-old-firmware.patch` (מגרסה 2.1).
+הבסיס הוא OpenSCQ30 גרסה 2.13.0 בתוספת PR #414 (ה-commit `83144843bbcaf23884e8d134b2b66bb2925d8310`). מעליו מחילים את `hebrew-and-d1203-state.patch`, אחריו את `liberty-4-pro-old-firmware.patch` (מגרסה 2.1), ואחריו את `reset-button-confirm.patch` (מגרסה 2.2).
 
 נדרש Rust 1.99.1 (הגרסה שב-`.build-tool-versions` של הפרויקט).
 
@@ -13,6 +13,7 @@ git fetch origin pull/414/head
 git checkout 83144843bbcaf23884e8d134b2b66bb2925d8310
 git apply path\to\hebrew-and-d1203-state.patch
 git apply path\to\liberty-4-pro-old-firmware.patch
+git apply path\to\reset-button-confirm.patch
 cargo build --locked --profile release-fast --package openscq30-gui --package openscq30-cli
 ```
 
@@ -50,6 +51,10 @@ cargo test --locked --package openscq30-lib --lib a3954
 ### מה `liberty-4-pro-old-firmware.patch` משנה
 
 זה [PR #381](https://github.com/Oppzippy/OpenSCQ30/pull/381) של Y-PLONI מהפרויקט המקורי, בלי שינוי. אוזניות Liberty 4 Pro עם קושחה ישנה (למשל 03.23) שולחות חבילת מצב של 161 בתים, בלי ארבעת הבתים של הגדרות ההחלקה, וההתחברות אליהן נכשלה. אחרי התיקון חבילה כזאת מתקבלת, וההגדרות של ההחלקה פשוט לא מוצגות. הקוד של Liberty 5 Pro לא משתנה.
+
+### מה `reset-button-confirm.patch` משנה
+
+במסך "לחצנים ונגיעות" הכפתור ליד "החזר לברירת המחדל" נקרא "בצע", ומשתמשים חשבו שזה כפתור שמירה ואיפסו בלי כוונה את מה שהגדירו. מעכשיו השורה נקראת "איפוס כל הלחצנים לברירת המחדל", הכפתור נקרא "אפס" ובצבע אזהרה, ולפני האיפוס נפתחת שאלת אישור שמסבירה שכל בחירה ברשימות נשמרת באוזניות מיד ואין צורך בכפתור כדי לשמור. גם פעולות אחרות מסוג זה (כיבוי האוזניות בדגמים שיש בהם) מבקשות אישור לפני שהן רצות.
 
 ## תוכנת הקיצורים (SoundcoreHotkeys.exe)
 

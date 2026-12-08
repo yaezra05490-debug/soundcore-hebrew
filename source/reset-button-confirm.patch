@@ -1,0 +1,153 @@
+diff --git a/gui/i18n/en/openscq30-gui.ftl b/gui/i18n/en/openscq30-gui.ftl
+index 1f464b58..75cc6210 100644
+--- a/gui/i18n/en/openscq30-gui.ftl
++++ b/gui/i18n/en/openscq30-gui.ftl
+@@ -42,6 +42,11 @@ delete = Delete
+ none = None
+ confirm = Confirm
+ execute = Execute
++reset = Reset
++action-confirm = Continue?
++reset-buttons-confirm = All button and touch settings will be erased and returned to the factory defaults.
++    No button is needed to save: every choice in the lists is sent to the earbuds immediately.
++    Reset anyway?
+ default = Default
+ settings = Settings
+ preferred-language = Preferred Language
+diff --git a/gui/i18n/he/openscq30-gui.ftl b/gui/i18n/he/openscq30-gui.ftl
+index 2100f9b7..d3224f64 100644
+--- a/gui/i18n/he/openscq30-gui.ftl
++++ b/gui/i18n/he/openscq30-gui.ftl
+@@ -42,6 +42,11 @@ delete = מחק
+ none = ללא
+ confirm = אישור
+ execute = בצע
++reset = אפס
++action-confirm = להמשיך?
++reset-buttons-confirm = כל ההגדרות של הלחצנים והנגיעות יימחקו ויחזרו לברירת המחדל של היצרן.
++    אין צורך בכפתור כדי לשמור: כל בחירה ברשימות נשלחת לאוזניות מיד.
++    לאפס בכל זאת?
+ default = ברירת מחדל
+ settings = הגדרות
+ preferred-language = שפה
+diff --git a/gui/src/device_settings.rs b/gui/src/device_settings.rs
+index 1afb84d9..560dbe1f 100644
+--- a/gui/src/device_settings.rs
++++ b/gui/src/device_settings.rs
+@@ -52,6 +52,8 @@ pub enum Message {
+     SetImportString(SettingId, String),
+     AskConfirmImportString(SettingId, String),
+     ConfirmImportString,
++    AskConfirmAction(SettingId),
++    ConfirmAction,
+     Disconnect,
+     SetTimeTwelveHour(SettingId, String),
+     SetTimeMinute(SettingId, String),
+@@ -294,10 +296,22 @@ impl SettingVariantUiState {
+     }
+ }
+ 
++/// The button of an action setting says what it does, and a confirmation dialog
++/// is shown before it runs. A generic "Execute" label next to "Reset Buttons to
++/// Default" was mistaken for a save button, wiping freshly chosen settings.
++fn action_button_label(setting_id: SettingId) -> String {
++    if setting_id == SettingId::ResetButtonsToDefault {
++        fl!("reset")
++    } else {
++        fl!("execute")
++    }
++}
++
+ enum Dialog {
+     ModifiableSelectAdd(SettingId, String),
+     ModifiableSelectRemove(SettingId, Cow<'static, str>),
+     ImportStringConfirm(SettingId, String),
++    ActionConfirm(SettingId),
+ }
+ 
+ enum CustomCategory {
+@@ -545,6 +559,21 @@ impl DeviceSettingsModel {
+                             widget::button::text(fl!("cancel")).on_press(Message::CancelDialog),
+                         )
+                         .into(),
++                    Dialog::ActionConfirm(setting_id) => widget::dialog()
++                        .title(setting_id.translate())
++                        .body(if *setting_id == SettingId::ResetButtonsToDefault {
++                            fl!("reset-buttons-confirm")
++                        } else {
++                            fl!("action-confirm")
++                        })
++                        .primary_action(
++                            widget::button::destructive(action_button_label(*setting_id))
++                                .on_press(Message::ConfirmAction),
++                        )
++                        .secondary_action(
++                            widget::button::text(fl!("cancel")).on_press(Message::CancelDialog),
++                        )
++                        .into(),
+                 })
+             })
+     }
+@@ -716,7 +745,8 @@ impl DeviceSettingsModel {
+             }
+             SettingVariantUiState::Action => controls::action(
+                 translated_name,
+-                Message::SetSetting(setting_id, true.into()),
++                action_button_label(setting_id),
++                Message::AskConfirmAction(setting_id),
+             )
+             .into(),
+             SettingVariantUiState::TimeOfDay {
+@@ -887,6 +917,17 @@ impl DeviceSettingsModel {
+                 self.dialog = None;
+                 Action::None
+             }
++            Message::AskConfirmAction(setting_id) => {
++                self.dialog = Some(Dialog::ActionConfirm(setting_id));
++                Action::None
++            }
++            Message::ConfirmAction => {
++                if let Some(Dialog::ActionConfirm(setting_id)) = self.dialog.take() {
++                    self.set_setting(setting_id, true.into())
++                } else {
++                    Action::None
++                }
++            }
+             Message::ShowModifiableSelectAddDialog(setting_id) => {
+                 self.dialog = Some(Dialog::ModifiableSelectAdd(setting_id, String::new()));
+                 Action::FocusTextInput(widget::Id::new(
+diff --git a/gui/src/device_settings/controls/action.rs b/gui/src/device_settings/controls/action.rs
+index 8878ad5e..5ffada07 100644
+--- a/gui/src/device_settings/controls/action.rs
++++ b/gui/src/device_settings/controls/action.rs
+@@ -2,14 +2,14 @@ use std::borrow::Cow;
+ 
+ use cosmic::{Element, widget};
+ 
+-use crate::{device_settings::labeled_setting_row, fl};
++use crate::device_settings::labeled_setting_row;
+ 
+-pub fn action<M>(name: Cow<'_, str>, on_execute: M) -> Element<'_, M>
++pub fn action<M>(name: Cow<'_, str>, button_label: String, on_execute: M) -> Element<'_, M>
+ where
+     M: Clone + 'static,
+ {
+     labeled_setting_row(
+         name,
+-        widget::button::standard(fl!("execute")).on_press(on_execute),
++        widget::button::destructive(button_label).on_press(on_execute),
+     )
+ }
+diff --git a/lib/i18n/he/openscq30-lib.ftl b/lib/i18n/he/openscq30-lib.ftl
+index 86f6ce5e..15457472 100644
+--- a/lib/i18n/he/openscq30-lib.ftl
++++ b/lib/i18n/he/openscq30-lib.ftl
+@@ -135,7 +135,7 @@ volume-booster = הגברת עוצמה
+ 
+ button-configuration = הגדרת לחצנים ונגיעות
+ buttons-enabled = לחצנים פעילים
+-reset-buttons-to-default = החזר לברירת המחדל
++reset-buttons-to-default = איפוס כל הלחצנים לברירת המחדל
+ single-press = נגיעה אחת
+ double-press = נגיעה כפולה
+ left-single-press = שמאל – נגיעה אחת
